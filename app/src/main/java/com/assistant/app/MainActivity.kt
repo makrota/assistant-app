@@ -536,3 +536,4 @@ class MainActivity : Activity() {
             "• ⚙️ — настройки и API-ключ для облачного ИИ"
 
     private fun dp(v: Int): Int = (v * resources.dis
+private fun dp(v: Int): Int = (v * resources.dis
