@@ -535,5 +535,11 @@ class MainActivity : Activity() {
             "• «что ты умеешь» — список команд\n" +
             "• ⚙️ — настройки и API-ключ для облачного ИИ"
 
-    private fun dp(v: Int): Int = (v * resources.dis
-private fun dp(v: Int): Int = (v * resources.dis
+        private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    companion object {
+        private const val REQ_MIC = 1
+        private const val MIC_ICON = "🎙"
+        private const val MIC_RECORDING = "⏺"
+    }
+}
