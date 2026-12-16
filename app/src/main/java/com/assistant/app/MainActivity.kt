@@ -491,7 +491,7 @@ class MainActivity : Activity() {
                     )
                 }
 
-                val requestModel = if (imageBase64 != null) "pixtral-12b-2409" else model
+                                val requestModel = if (imageBase64 == null || !endpoint.contains("mistral")) model else "pixtral-12b-2409"
 
                 val body = JSONObject()
                     .put("model", requestModel)
