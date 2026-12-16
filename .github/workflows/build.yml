@@ -23,22 +23,19 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Generate launcher icon
-        run: python3 scripts/make_icon.py
-
       - name: Build APK
         run: gradle assembleDebug --no-daemon
 
       - name: Prepare artifact
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Pomoshchnik-1.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Pomoshchnik-1.1.apk
 
       - name: Publish to Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create v1.0 dist/Pomoshchnik-1.0.apk \
-            --title "Помощник v1.0" \
-            --notes "Первый выпуск приложения «Помощник» для Android." || \
-          gh release upload v1.0 dist/Pomoshchnik-1.0.apk --clobber
+          gh release create v1.1 dist/Pomoshchnik-1.1.apk \
+            --title "Помощник v1.1" \
+            --notes "Версия 1.1: подсказки-чипсы, прикрепление фото и файлов, распознавание фото (vision), понятные сообщения об ошибках." || \
+          gh release upload v1.1 dist/Pomoshchnik-1.1.apk --clobber
