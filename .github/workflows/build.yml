@@ -23,6 +23,9 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Generate launcher icon
+        run: python3 scripts/make_icon.py
+
       - name: Build APK
         run: gradle assembleDebug --no-daemon
 
