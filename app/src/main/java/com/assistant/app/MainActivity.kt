@@ -216,8 +216,8 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || data?.data == null) return
-        val uri = data.data
+                val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) return
         when (requestCode) {
             REQ_IMAGE -> {
                 try {
