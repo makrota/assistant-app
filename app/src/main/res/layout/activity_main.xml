@@ -48,6 +48,24 @@
             android:textSize="20sp" />
     </LinearLayout>
 
+    <HorizontalScrollView
+        android:id="@+id/chipsScroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/panel"
+        android:paddingLeft="12dp"
+        android:paddingTop="8dp"
+        android:paddingRight="12dp"
+        android:paddingBottom="8dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/chipsContainer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
     <ScrollView
         android:id="@+id/scroll"
         android:layout_width="match_parent"
@@ -82,9 +100,21 @@
         android:padding="10dp">
 
         <Button
+            android:id="@+id/attachBtn"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_mic"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:text="＋"
+            android:textColor="@color/textMain"
+            android:textSize="20sp" />
+
+        <Button
             android:id="@+id/micBtn"
             android:layout_width="48dp"
             android:layout_height="48dp"
+            android:layout_marginLeft="8dp"
             android:background="@drawable/bg_mic"
             android:minWidth="0dp"
             android:minHeight="0dp"
