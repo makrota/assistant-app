@@ -520,4 +520,272 @@ class MainActivity : Activity() {
                     .getJSONObject("message")
                     .getString("content")
 
-           
+                           handler.post {
+                    typing.text = reply
+                    logHistory("assistant", reply)
+                    speak(reply)
+                }
+            } catch (e: Exception) {
+                handler.post {
+                    val msg = e.message ?: "Неизвестная ошибка"
+                    typing.text = if (msg.startsWith("HTTP")) {
+                        val code = Regex("""HTTP (\d+)""").find(msg)?.groupValues?.get(1)?.toInt() ?: 0
+                        when (code) {
+                            401 -> "API-ключ не принят (HTTP 401). Проверьте ключ в настройках ⚙️."
+                            402 -> "Облачный ИИ отвечает: на аккаунте не активирован план (HTTP 402).\n\n" +
+                                "Как исправить:\n" +
+                                "1. Зайдите на console.mistral.ai\n" +
+                                "2. Откройте раздел Subscription / Billing\n" +
+                                "3. Активируйте бесплатный план «Experiment» (потребуется подтвердить номер телефона)\n\n" +
+                                "После этого ответы заработают без изменений в приложении.\n\nПодробности: $msg"
+                            429 -> "Слишком много запросов подряд (HTTP 429). Подождите минуту и попробуйте снова."
+                            else -> "Не удалось связаться с облачным ИИ.\n$msg\n\n" +
+                                "Проверьте интернет и API-ключ в настройках ⚙️."
+                        }
+                    } else {
+                        "Нет соединения с интернетом или сервер недоступен.\n$msg"
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun speak(text: String) {
+        if (!voiceReply || !ttsReady) return
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "assistant")
+    }
+
+    private fun onMic() {
+        if (recognizer == null) {
+            hint.text = "Голосовой ввод недоступен на этом устройстве"
+            return
+        }
+        if (listening) {
+            recognizer?.stopListening()
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            return
+        }
+        startListening()
+    }
+
+    private fun startListening() {
+        tts?.stop()
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+        listening = true
+        micBtn.text = MIC_RECORDING
+        hint.text = "Слушаю…"
+        recognizer?.startListening(intent)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_MIC) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startListening()
+            } else {
+                hint.text = "Доступ к микрофону запрещён"
+            }
+        }
+    }
+
+    private fun listener() = object : RecognitionListener {
+        override fun onResults(results: Bundle) {
+            listening = false
+            micBtn.text = MIC_ICON
+            hint.text = ""
+            val text = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                ?.firstOrNull()?.trim()
+            if (!text.isNullOrEmpty()) {
+                input.setText(text)
+                send()
+            }
+        }
+
+        override fun onError(error: Int) {
+            listening = false
+            micBtn.text = MIC_ICON
+            hint.text = when (error) {
+                SpeechRecognizer.ERROR_NO_MATCH -> "Речь не распознана, попробуйте ещё раз"
+                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Вы не сказали ничего"
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Нет доступа к микрофону"
+                else -> "Ошибка распознавания ($error)"
+            }
+            handler.postDelayed({ hint.text = "" }, 3000)
+        }
+
+        override fun onReadyForSpeech(params: Bundle) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray) {}
+        override fun onEndOfSpeech() {}
+        override fun onPartialResults(partialResults: Bundle) {}
+        override fun onEvent(eventType: Int, params: Bundle) {}
+    }
+
+    private fun showSettings() {
+        val view = layoutInflater.inflate(R.layout.dialog_settings, null)
+        val keyField = view.findViewById<EditText>(R.id.fieldKey)
+        val endpointField = view.findViewById<EditText>(R.id.fieldEndpoint)
+        val modelField = view.findViewById<EditText>(R.id.fieldModel)
+        val voiceSwitch = view.findViewById<Switch>(R.id.fieldVoice)
+
+        keyField.setText(apiKey)
+        endpointField.setText(endpoint)
+        modelField.setText(model)
+        voiceSwitch.isChecked = voiceReply
+
+        AlertDialog.Builder(this)
+            .setTitle("Настройки")
+            .setView(view)
+            .setPositiveButton("Сохранить") { _, _ ->
+                apiKey = keyField.text.toString().trim()
+                endpoint = endpointField.text.toString().trim()
+                    .ifEmpty { "https://api.mistral.ai/v1/chat/completions" }
+                model = modelField.text.toString().trim()
+                    .ifEmpty { "mistral-small-latest" }
+                voiceReply = voiceSwitch.isChecked
+                prefs.edit()
+                    .putString("apiKey", apiKey)
+                    .putString("endpoint", endpoint)
+                    .putString("model", model)
+                    .putBoolean("voiceReply", voiceReply)
+                    .apply()
+                Toast.makeText(this, "Настройки сохранены", Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton("Очистить чат") { _, _ ->
+                history = JSONArray()
+                saveHistory()
+                chatContainer.removeAllViews()
+                addMsg(welcomeText(), false)
+                showChips()
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
+    }
+
+    private fun showNotes() {
+        val view = layoutInflater.inflate(R.layout.dialog_notes, null)
+        val container = view.findViewById<LinearLayout>(R.id.notesContainer)
+
+        fun rebuild() {
+            container.removeAllViews()
+            if (notes.length() == 0) {
+                val empty = TextView(this)
+                empty.text = "Заметок пока нет"
+                empty.gravity = Gravity.CENTER
+                empty.setTextColor(0xFF9A9AB0.toInt())
+                container.addView(empty)
+            }
+            for (i in 0 until notes.length()) {
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.gravity = Gravity.CENTER_VERTICAL
+                row.setBackgroundResource(R.drawable.bg_bot)
+                row.setPadding(dp(12), dp(8), dp(8), dp(8))
+                val rowLp = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                rowLp.topMargin = dp(6)
+                row.layoutParams = rowLp
+
+                val text = TextView(this)
+                text.text = notes.getString(i)
+                text.textSize = 15f
+                text.setTextColor(0xFFF2F2F7.toInt())
+                text.layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                )
+
+                val del = Button(this)
+                del.text = "✕"
+                del.setBackgroundResource(0)
+                del.setTextColor(0xFFFF6B6B.toInt())
+                del.minimumWidth = 0
+                del.minimumHeight = 0
+                del.setPadding(dp(8), 0, dp(8), 0)
+                del.setOnClickListener {
+                    notes.remove(i)
+                    saveNotes()
+                    rebuild()
+                }
+
+                row.addView(text)
+                row.addView(del)
+                container.addView(row)
+            }
+        }
+
+        rebuild()
+
+        AlertDialog.Builder(this)
+            .setTitle("Заметки")
+            .setView(view)
+            .setPositiveButton("Закрыть", null)
+            .show()
+    }
+
+    private fun addMsg(text: String, isUser: Boolean): TextView {
+        val tv = TextView(this)
+        tv.text = text
+        tv.textSize = 16f
+        tv.setTextColor(0xFFF2F2F7.toInt())
+        tv.setBackgroundResource(if (isUser) R.drawable.bg_user else R.drawable.bg_bot)
+        tv.setPadding(dp(14), dp(10), dp(14), dp(10))
+        val lp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        lp.topMargin = dp(6)
+        lp.gravity = if (isUser) Gravity.END else Gravity.START
+        if (isUser) {
+            lp.marginStart = dp(48)
+        } else {
+            lp.marginEnd = dp(48)
+        }
+        tv.layoutParams = lp
+        chatContainer.addView(tv)
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        return tv
+    }
+
+    private fun logHistory(role: String, text: String) {
+        history.put(JSONObject().put("role", role).put("text", text))
+        while (history.length() > 60) history.remove(0)
+        saveHistory()
+    }
+
+    private fun saveNotes() {
+        prefs.edit().putString("notes", notes.toString()).apply()
+    }
+
+    private fun saveHistory() {
+        prefs.edit().putString("history", history.toString()).apply()
+    }
+
+    private fun welcomeText(): String =
+        "Привет! 👋 Я ваш голосовой помощник.\n\n" +
+            "• 🎙 — говорите голосом\n" +
+            "• ＋ — прикрепить фото (я его увижу и отвечу) или файл\n" +
+            "• ⚙️ — настройки и API-ключ\n\n" +
+            "Выберите подсказку выше или напишите вопрос."
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    companion object {
+        private const val REQ_MIC = 1
+        private const val REQ_IMAGE = 2
+        private const val REQ_FILE = 3
+        private const val MIC_ICON = "🎙"
+        private const val MIC_RECORDING = "⏹"
+    }
+}
